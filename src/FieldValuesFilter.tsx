@@ -3,6 +3,10 @@ import {GetListParams, useDataProvider, useResourceContext, useTranslate} from '
 import {Button, Count, FilterList, FilterListItem} from 'ra-ui-materialui';
 import {Box, Collapse, Typography} from '@mui/material';
 import {ExpandLess, ExpandMore} from '@mui/icons-material';
+import {
+    getSampleSizeRangeLabel,
+    SAMPLE_SIZE_RANGES,
+} from './sampleSizeRanges';
 
 interface Props {
     column: string;
@@ -67,6 +71,11 @@ const isCommaSeparatedField = (column: string): boolean => {
     ].includes(column);
 };
 
+const isSampleSizeField = (column: string): boolean => column === 'd_subjects';
+
+// Persist open/closed state across remounts (filter selection updates the URL and remounts the sidebar)
+const collapseStateByKey = new Map<string, boolean>();
+
 export const FieldValuesFilter = (
     {
         column,
@@ -74,20 +83,28 @@ export const FieldValuesFilter = (
         label,
         baseFilter
     }: Props) => {
-    const [columnValues, setColumnValues] = useState<(string | NamedValue)[]>([]);
-    const [isCollapsed, setIsCollapsed] = useState(false);
-    const [counts, setCounts] = useState<Record<string, number>>({});
-
     const dataProvider = useDataProvider();
     const resource = useResourceContext();
     const translate = useTranslate();
-    // Use the explicit label when provided, otherwise fall back to the i18n field label
-    const buttonLabel = label ?? toTitleCase(translate(`resources.${resource}.fields.${column}`))
     // Stable dependency key so changing baseFilter re-fetches, without re-running on every render
     const baseFilterKey = JSON.stringify(baseFilter ?? {});
+    const collapseKey = `${resource}:${column}:${baseFilterKey}`;
+
+    const [columnValues, setColumnValues] = useState<(string | NamedValue)[]>([]);
+    const [isCollapsed, setIsCollapsed] = useState(() =>
+        collapseStateByKey.has(collapseKey) ? collapseStateByKey.get(collapseKey)! : true
+    );
+    const [counts, setCounts] = useState<Record<string, number>>({});
+
+    // Use the explicit label when provided, otherwise fall back to the i18n field label
+    const buttonLabel = label ?? toTitleCase(translate(`resources.${resource}.fields.${column}`))
 
     const toggleCollapse = () => {
-        setIsCollapsed(!isCollapsed);
+        setIsCollapsed((prev) => {
+            const next = !prev;
+            collapseStateByKey.set(collapseKey, next);
+            return next;
+        });
     };
     const isSelected = (value: any, filters: any) => {
         const entries = Object.entries(value);
@@ -103,7 +120,7 @@ export const FieldValuesFilter = (
                    filters[selectedKey].includes(selectedValue);
         }
         
-        // Regular field handling
+        // Regular field handling (also used for sample-size ranges)
         let existingFilters = filters?.[selectedKey] || [];
         return existingFilters?.includes(selectedValue);
     };
@@ -135,7 +152,7 @@ export const FieldValuesFilter = (
             return filters;
         }
         
-        // Regular field handling
+        // Regular field handling (also used for sample-size ranges)
         if (selectedKey in filters) {
             if (filters?.[selectedKey].includes(selectedValue)) {
                 filters[selectedKey] = filters[selectedKey].filter((v: any) => v !== selectedValue)
@@ -163,6 +180,30 @@ export const FieldValuesFilter = (
                     sort: { field: 'id', order: 'ASC' },
                     filter: baseFilter ?? {},
                 } as GetListParams);
+
+                // Sample Size: group into ordered ranges with totals
+                if (isSampleSizeField(column)) {
+                    const countMap: Record<string, number> = {};
+                    SAMPLE_SIZE_RANGES.forEach((range) => {
+                        countMap[range.label] = 0;
+                    });
+
+                    data.forEach((record: any) => {
+                        const raw = valueGetter?.(record) ?? record[column];
+                        const rangeLabel = getSampleSizeRangeLabel(raw);
+                        if (rangeLabel) {
+                            countMap[rangeLabel] = (countMap[rangeLabel] || 0) + 1;
+                        }
+                    });
+
+                    const rangesWithCounts = SAMPLE_SIZE_RANGES
+                        .map((range) => range.label)
+                        .filter((rangeLabel) => countMap[rangeLabel] > 0);
+
+                    setColumnValues(rangesWithCounts);
+                    setCounts(countMap);
+                    return;
+                }
 
                 const cleanValues = data.map((item: any) => (valueGetter?.(item) ?? item[column]))
                     .filter(value => value !== undefined && value !== null)
@@ -247,23 +288,7 @@ export const FieldValuesFilter = (
                         .filter(value => {
                             // Filter out items with count 0
                             const valueStr = isNamedValue(value) ? value.name : String(value);
-                            
-                            if (isCommaSeparatedField(column)) {
-                                // Use pre-calculated counts for comma-separated fields
-                                return counts[valueStr] > 0;
-                            } else {
-                                // For regular fields, create filter and check count
-                                const filterObj = Object.fromEntries([[column, valueStr]]);
-                                try {
-                                    // Try to get the raw count from the dataProvider
-                                    // This is a synchronous check, we can't await here
-                                    // So we'll use the counts state which was populated during initial load
-                                    return counts[valueStr] > 0;
-                                } catch (e) {
-                                    // If there's an error, default to showing the item
-                                    return true;
-                                }
-                            }
+                            return counts[valueStr] > 0;
                         })
                         .map(value => {
                             const valueStr = isNamedValue(value) ? value.name : String(value);

@@ -1,6 +1,7 @@
 import fakeDataProvider from "ra-data-fakerest";
 import {DataProvider, GetListParams, GetListResult, fetchUtils} from "react-admin";
 import {DC_API_DATA_PATH} from "./constants";
+import {matchesSampleSizeRanges} from "./sampleSizeRanges";
 const httpClient = fetchUtils.fetchJson;
 
 const apiUrl = DC_API_DATA_PATH;
@@ -68,6 +69,14 @@ const addCommaSeparatedFieldsHandling = (dataProvider: DataProvider): DataProvid
                     delete regularFilters[field];
                 }
             });
+
+            // Sample Size uses range labels (e.g. "0 to 100"), not exact values
+            let sampleSizeRanges: string[] | null = null;
+            if (filter && 'd_subjects' in filter) {
+                const raw = filter.d_subjects;
+                sampleSizeRanges = Array.isArray(raw) ? raw.map(String) : [String(raw)];
+                delete regularFilters.d_subjects;
+            }
             
             // Get ALL data first (no pagination at this level)
             return dataProvider.getList(resource, {
@@ -97,6 +106,13 @@ const addCommaSeparatedFieldsHandling = (dataProvider: DataProvider): DataProvid
                         });
                     }
                 });
+
+                if (sampleSizeRanges && sampleSizeRanges.length > 0) {
+                    filteredData = filteredData.filter((record: DataRecord) =>
+                        matchesSampleSizeRanges(record.d_subjects, sampleSizeRanges as string[])
+                    );
+                }
+
                 // Apply sorting client-side if requested
                 if (sort && sort.field) {
                     const { field, order } = sort;

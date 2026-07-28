@@ -334,7 +334,7 @@ const Home = () => {
                                     Geospatial
                                 </Typography>
                                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2, fontSize: '1.3rem' }}>
-                                    Information that describes characteristics of a population and their health status. Environmental data such as land use, climate, or mobility, and air quality.
+                                    Environmental data such as land use, climate, or mobility, and air quality.
                                 </Typography>
                             </CardContent>
                         </Card>
