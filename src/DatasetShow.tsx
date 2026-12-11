@@ -5,7 +5,7 @@ import {
     NumberField,
     DateField,
     useRecordContext,
-    useShowContext,
+    useShowController,
     TopToolbar,
 } from "react-admin";
 import {
@@ -26,11 +26,11 @@ import {
     Article as ArticleIcon,
     ExpandMore as ExpandMoreIcon,
     ExpandLess as ExpandLessIcon,
-    HelpOutline as HelpOutlineIcon,
 } from '@mui/icons-material';
 import CommaField from './CommaField';
 import ReadMoreTextField from './ReadMoreTextField';
-import PageHeader from './PageHeader';
+import { DetailPageHeader } from './PageHeader';
+import { datasetDisplayName } from './datasetIds';
 import React, { useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 
@@ -58,7 +58,7 @@ const DatasetHeaderBanner = () => {
                     fontSize: '2rem',
                 }}
             >
-                {record.d_name || 'Untitled Dataset'}
+                {datasetDisplayName(record)}
             </Typography>
         </Box>
     );
@@ -120,11 +120,12 @@ const ProjectLink = () => {
 
     if (!record?.p_acronym) return null;
 
-    if (record.record_id) {
+    const projectId = typeof record.project_id === 'string' ? record.project_id : '';
+    if (projectId) {
         return (
             <Link
                 component={RouterLink}
-                to={`/projects/${record.record_id}/show`}
+                to={`/projects/${projectId}/show`}
                 sx={{
                     fontSize: '1rem',
                     color: '#c13f27',
@@ -360,6 +361,96 @@ const DataUseConditionsSection = () => {
     );
 };
 
+const DOI_PATTERN = /^10\.\d{4,9}\/\S+$/i;
+
+const publicationHref = (value: string): string | null => {
+    const trimmed = value.trim();
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    const doi = trimmed.replace(/^doi:\s*/i, '');
+    if (DOI_PATTERN.test(doi)) return `https://doi.org/${doi}`;
+    return null;
+};
+
+/** dap_publications_other is one REDCap text field. Split only when every piece is its own link. */
+const otherPublicationValues = (value: unknown): string[] => {
+    if (typeof value !== 'string' || !value.trim()) return [];
+    const parts = value.split(/[,;\n]+/).map((part) => part.trim()).filter(Boolean);
+    if (parts.length > 1 && parts.every((part) => publicationHref(part))) return parts;
+    return [value.trim()];
+};
+
+const datasetPublications = (record: { dap_pub_doi?: unknown; dap_publications_other?: unknown } | undefined) => {
+    const items: { label: string; href: string | null }[] = [];
+    const primary = typeof record?.dap_pub_doi === 'string' ? record.dap_pub_doi.trim() : '';
+    if (primary) items.push({ label: primary, href: publicationHref(primary) });
+    otherPublicationValues(record?.dap_publications_other).forEach((label) => {
+        items.push({ label, href: publicationHref(label) });
+    });
+    return items;
+};
+
+const PublicationsSection = () => {
+    const record = useRecordContext();
+    if (!record) return null;
+
+    const publications = datasetPublications(record);
+    if (publications.length === 0) {
+        return (
+            <Typography variant="body1" color="text.secondary" sx={{ fontSize: '1rem' }}>
+                No publications
+            </Typography>
+        );
+    }
+
+    return (
+        <List dense>
+            {publications.map((publication, index) => (
+                <ListItem key={`${publication.label}-${index}`} sx={{ paddingLeft: 0, paddingRight: 0, alignItems: 'flex-start' }}>
+                    {publication.href ? (
+                        <Link
+                            href={publication.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            sx={{
+                                color: '#1976d2',
+                                textDecoration: 'none',
+                                display: 'flex',
+                                alignItems: 'flex-start',
+                                gap: 1,
+                                '&:hover': { textDecoration: 'underline' },
+                            }}
+                        >
+                            <ArticleIcon sx={{ fontSize: 16, mt: '3px' }} />
+                            <Typography variant="body1" sx={{ fontSize: '1rem', wordBreak: 'break-word' }}>
+                                {publication.label}
+                            </Typography>
+                        </Link>
+                    ) : (
+                        <Typography variant="body1" sx={{ fontSize: '1rem', wordBreak: 'break-word' }}>
+                            {publication.label}
+                        </Typography>
+                    )}
+                </ListItem>
+            ))}
+        </List>
+    );
+};
+
+const WorkspaceSection = () => {
+    const record = useRecordContext();
+    const workspace = typeof record?.d_workspace === 'string' ? record.d_workspace.trim() : '';
+    if (!workspace || workspace.toLowerCase() === 'n/a') return null;
+
+    return (
+        <>
+            <SectionHeading>Workspace</SectionHeading>
+            <Typography variant="body1" color="text.secondary" sx={{ fontSize: '1rem' }}>
+                {workspace}
+            </Typography>
+        </>
+    );
+};
+
 // Access Pathway links
 const AccessPathwaySection = () => {
     const record = useRecordContext();
@@ -381,15 +472,6 @@ const AccessPathwaySection = () => {
             label: 'Email',
             url: `mailto:${record.dap_url_email || record.dap_primary_email}`,
             icon: <EmailIcon sx={{ fontSize: 16 }} />,
-        });
-    }
-    
-    // Publication DOI
-    if (record.dap_pub_doi) {
-        links.push({
-            label: 'Publication',
-            url: record.dap_pub_doi.startsWith('http') ? record.dap_pub_doi : `https://doi.org/${record.dap_pub_doi}`,
-            icon: <ArticleIcon sx={{ fontSize: 16 }} />,
         });
     }
     
@@ -522,7 +604,6 @@ const DomainChip = () => {
     );
 };
 
-// Provenance with help icon
 const ProvenanceField = () => {
     const record = useRecordContext();
     
@@ -531,10 +612,7 @@ const ProvenanceField = () => {
     }
     
     return (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <Typography variant="body1" sx={{ fontSize: '1rem' }}>{record.d_provenance}</Typography>
-            <HelpOutlineIcon sx={{ fontSize: 14, color: '#c13f27' }} />
-        </Box>
+        <Typography variant="body1" sx={{ fontSize: '1rem' }}>{record.d_provenance}</Typography>
     );
 };
 
@@ -564,8 +642,9 @@ const ShowActions = () => (
 );
 
 export const DatasetShow = () => {
-    const showContext = useShowContext();
-    const record = useRecordContext();
+    const showContext = useShowController();
+    const recordFromContext = useRecordContext();
+    const record = showContext.record || recordFromContext;
     
     // Debug logging
     React.useEffect(() => {
@@ -595,9 +674,11 @@ export const DatasetShow = () => {
         return <div>Error loading record: {String(showContext.error)}</div>;
     }
     
+    const datasetName = datasetDisplayName(record);
+
     return (
         <Box>
-            <PageHeader title="Datasets" />
+            <DetailPageHeader section="Datasets" sectionPath="/datasets" current={datasetName} />
             <Show actions={<ShowActions />}>
                 <SimpleShowLayout>
                     <DatasetHeaderBanner />
@@ -624,15 +705,15 @@ export const DatasetShow = () => {
                             <SectionHeading>Data Use Conditions</SectionHeading>
                             <DataUseConditionsSection />
                             
-                            {/* Workspace */}
-                            <SectionHeading>Workspace</SectionHeading>
-                            <Typography variant="body1" color="text.secondary" sx={{ fontSize: '1rem' }}>
-                                {record?.d_workspace || 'N/A'}
-                            </Typography>
-                            
+                            <WorkspaceSection />
+
                             {/* Access Pathway */}
                             <SectionHeading>Access Pathway</SectionHeading>
                             <AccessPathwaySection />
+
+                            {/* Publications from the dataset REDCap fields */}
+                            <SectionHeading>Publications</SectionHeading>
+                            <PublicationsSection />
                             
                             {/* Tags */}
                             <SectionHeading>Tags</SectionHeading>

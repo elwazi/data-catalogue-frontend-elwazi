@@ -1,23 +1,52 @@
 import { List, useListContext, RecordContextProvider } from "react-admin";
-import {Card, CardContent, Box, Typography, Divider, Chip, Link as MuiLink} from '@mui/material';
-import { FilterLiveSearch } from "ra-ui-materialui";
+import {Box, Typography, Divider, Chip, Link as MuiLink, TextField, InputAdornment} from '@mui/material';
 import ReadMoreTextField from './ReadMoreTextField';
-import ConditionalUrlField from './ConditionalUrlField';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import SearchIcon from '@mui/icons-material/Search';
 import PageHeader from './PageHeader';
 import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
 
-// TODO this should come from a module becuase it would be shared by other catalogs
-// import {FieldValuesFilter} from './FieldValuesFilter';
+const projectLabel = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
-const FilterSidebar = () => (
-    <Card sx={{order: -1}}>
-        <CardContent>
-            <FilterLiveSearch/>
-            {/*<FieldValuesFilter column="p_keywords"/>*/}
-        </CardContent>
-    </Card>
-);
+/** Search matches the acronym and the project title only. */
+const ProjectNameSearch = () => {
+    const { filterValues, setFilters, displayedFilters } = useListContext();
+    const applied = typeof filterValues.project_name === 'string' ? filterValues.project_name : '';
+    const [value, setValue] = useState(applied);
+
+    useEffect(() => {
+        setValue(applied);
+    }, [applied]);
+
+    const onChange = (next: string) => {
+        setValue(next);
+        const { project_name: _ignored, ...rest } = filterValues;
+        const trimmed = next.trim();
+        setFilters(
+            trimmed ? { ...rest, project_name: next } : rest,
+            displayedFilters,
+        );
+    };
+
+    return (
+        <TextField
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder="Search by acronym or project name"
+            size="small"
+            fullWidth
+            sx={{ maxWidth: 480, mb: 3 }}
+            InputProps={{
+                startAdornment: (
+                    <InputAdornment position="start">
+                        <SearchIcon sx={{ color: '#c13f27' }} />
+                    </InputAdornment>
+                ),
+            }}
+        />
+    );
+};
 
 // Define interfaces for the data structure
 interface Keyword {
@@ -36,7 +65,7 @@ interface ProjectRecord {
 
 // Projects list content component that uses ListContext
 const ProjectsListContent = () => {
-    const { data, isLoading } = useListContext();
+    const { data, isLoading, filterValues } = useListContext();
     
     if (isLoading) {
         return (
@@ -48,11 +77,16 @@ const ProjectsListContent = () => {
         );
     }
     
+    const nameQuery = typeof filterValues.project_name === 'string'
+        ? filterValues.project_name.trim()
+        : '';
+
     if (!data || data.length === 0) {
         return (
             <Box sx={{ p: 3 }}>
+                <ProjectNameSearch />
                 <Typography variant="body1" color="text.secondary">
-                    No projects found.
+                    {nameQuery ? 'No projects match that name.' : 'No projects found.'}
                 </Typography>
             </Box>
         );
@@ -60,6 +94,7 @@ const ProjectsListContent = () => {
     
     return (
         <Box sx={{ p: 3 }}>
+            <ProjectNameSearch />
             {data.map((record: ProjectRecord, index: number) => (
                 <Box key={record.id || index}>
                     <ProjectCardWrapper record={record} />
@@ -82,16 +117,22 @@ const ProjectCardWrapper = ({ record }: { record: ProjectRecord }) => {
         }
     };
     
+    const acronym = projectLabel(record.p_acronym);
+    const title = projectLabel(record.p_title);
+    const heading = acronym || title || 'Untitled Project';
+    const subtitle = acronym && title && acronym.toLowerCase() !== title.toLowerCase()
+        ? title
+        : '';
+
     return (
         <RecordContextProvider value={record}>
             <Box>
-                {/* Project Title */}
                 <Typography 
                     variant="h5" 
                     sx={{ 
                         color: '#c13f27', 
                         fontWeight: 'bold',
-                        mb: 1.5,
+                        mb: subtitle ? 0.5 : 1.5,
                         cursor: 'pointer',
                         '&:hover': {
                             textDecoration: 'underline',
@@ -99,8 +140,13 @@ const ProjectCardWrapper = ({ record }: { record: ProjectRecord }) => {
                     }}
                     onClick={handleTitleClick}
                 >
-                    {record.p_title || record.p_acronym || 'Untitled Project'}
+                    {heading}
                 </Typography>
+                {subtitle && (
+                    <Typography variant="body1" sx={{ color: '#333', mb: 1.5 }}>
+                        {subtitle}
+                    </Typography>
+                )}
                 
                 {/* Description */}
                 {record.p_description && (
@@ -161,13 +207,15 @@ const ProjectCardWrapper = ({ record }: { record: ProjectRecord }) => {
                 )}
                 
                 {(() => {
-                    const keywords = record.p_keywords 
-                        ? (Array.isArray(record.p_keywords) 
-                            ? record.p_keywords.map((k: Keyword) => (typeof k === 'string' ? k : k.name))
-                            : (typeof record.p_keywords === 'string' 
-                                ? record.p_keywords.split(/[,;]/).map((k: string) => k.trim()).filter(Boolean)
+                    const keywords = (record.p_keywords
+                        ? (Array.isArray(record.p_keywords)
+                            ? record.p_keywords.map((k: Keyword | string) => (typeof k === 'string' ? k : k?.name))
+                            : (typeof record.p_keywords === 'string'
+                                ? record.p_keywords.split(/[,;]/)
                                 : []))
-                        : [];
+                        : [])
+                        .map((k: unknown) => (typeof k === 'string' ? k.trim() : ''))
+                        .filter(Boolean);
                     
                     if (keywords.length === 0) return null;
                     
@@ -210,7 +258,10 @@ export const ProjectsList = () => {
             <PageHeader title="Projects" />
         <List
             actions={false}
-            // aside={<FilterSidebar/>}
+            sort={{ field: 'list_name', order: 'ASC' }}
+            perPage={100}
+            pagination={false}
+            storeKey={false}
         >
                 <ProjectsListContent />
         </List>

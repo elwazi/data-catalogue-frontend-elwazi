@@ -3,6 +3,7 @@ import {
     SimpleShowLayout,
     useRecordContext,
     useDataProvider,
+    useShowController,
     TopToolbar,
 } from "react-admin";
 import {
@@ -15,61 +16,14 @@ import {
     TableCell,
     TableHead,
     TableRow,
-    Tabs,
-    Tab,
     Paper,
 } from '@mui/material';
 import {
     OpenInNew as OpenInNewIcon,
 } from '@mui/icons-material';
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-
-// Breadcrumb component
-const ProjectBreadcrumb = () => {
-    const record = useRecordContext();
-    const navigate = useNavigate();
-    
-    if (!record) return null;
-    
-    return (
-        <Box sx={{ mb: 2, backgroundColor: '#ffffff', p: 2, borderRadius: '4px' }}>
-            <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <Link
-                    component="button"
-                    variant="body2"
-                    onClick={() => navigate('/')}
-                    sx={{
-                        color: '#333',
-                        textDecoration: 'underline',
-                        cursor: 'pointer',
-                        '&:hover': { color: '#c13f27' }
-                    }}
-                >
-                    Home
-                </Link>
-                <span>/</span>
-                <Link
-                    component="button"
-                    variant="body2"
-                    onClick={() => navigate('/projects')}
-                    sx={{
-                        color: '#c13f27',
-                        textDecoration: 'underline',
-                        cursor: 'pointer',
-                        '&:hover': { color: '#a0351f' }
-                    }}
-                >
-                    Projects
-                </Link>
-                <span>/</span>
-                <Typography component="span" variant="body2" sx={{ color: '#333' }}>
-                    {record.p_acronym || record.p_title || 'Project'}
-                </Typography>
-            </Typography>
-        </Box>
-    );
-};
+import { useLocation, useNavigate } from 'react-router-dom';
+import { DetailPageHeader } from './PageHeader';
 
 // Project Header
 const ProjectHeader = () => {
@@ -250,10 +204,9 @@ const DatasetsTable = () => {
     );
 };
 
-// Additional Information Section with Tabs
+// Additional Information Section
 const AdditionalInformationSection = () => {
     const record = useRecordContext();
-    const [tabValue, setTabValue] = useState(0);
     const dataProvider = useDataProvider();
     const [datasetCount, setDatasetCount] = useState<number>(0);
     
@@ -278,47 +231,13 @@ const AdditionalInformationSection = () => {
     
     if (!record) return null;
     
-    const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
-        setTabValue(newValue);
-    };
-    
-    // Count publications (placeholder - adjust based on actual data structure)
-    const publicationCount = record.p_publications?.length || 0;
-    
     return (
         <Box sx={{ mt: 3 }}>
             <SectionHeading>Catalog Contributions</SectionHeading>
-            <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
-                <Tabs 
-                    value={tabValue} 
-                    onChange={handleTabChange}
-                    sx={{
-                        '& .MuiTab-root': {
-                            color: '#c13f27',
-                            fontWeight: 'bold',
-                            textTransform: 'none',
-                            fontSize: '1rem',
-                        },
-                        '& .Mui-selected': {
-                            color: '#c13f27 !important',
-                        },
-                        '& .MuiTabs-indicator': {
-                            backgroundColor: '#c13f27',
-                        },
-                    }}
-                >
-                    <Tab label={`Datasets (${datasetCount})`} />
-                    <Tab label={`Publications (${publicationCount})`} />
-                </Tabs>
-            </Box>
-            <Box sx={{ mt: 2 }}>
-                {tabValue === 0 && <DatasetsTable />}
-                {tabValue === 1 && (
-                    <Typography variant="body2" color="text.secondary">
-                        No publications available.
-                    </Typography>
-                )}
-            </Box>
+            <Typography variant="body1" sx={{ color: '#c13f27', fontWeight: 'bold', mb: 1, fontSize: '1rem' }}>
+                Datasets ({datasetCount})
+            </Typography>
+            <DatasetsTable />
         </Box>
     );
 };
@@ -355,14 +274,16 @@ const ProjectSidebar = () => {
     
     if (!record) return null;
     
-    // Parse keywords
-    const keywords = record.p_keywords 
-        ? (typeof record.p_keywords === 'string' 
-            ? record.p_keywords.split(/[,;]/).map((k: string) => k.trim()).filter(Boolean)
-            : Array.isArray(record.p_keywords) 
-                ? record.p_keywords.map((k: any) => typeof k === 'string' ? k : k.name)
+    // Parse keywords. Blank values (including an empty string split into [{ name: "" }]) are not tags.
+    const keywords = (record.p_keywords
+        ? (typeof record.p_keywords === 'string'
+            ? record.p_keywords.split(/[,;]/)
+            : Array.isArray(record.p_keywords)
+                ? record.p_keywords.map((k: any) => typeof k === 'string' ? k : k?.name)
                 : [])
-        : [];
+        : [])
+        .map((k: unknown) => (typeof k === 'string' ? k.trim() : ''))
+        .filter(Boolean);
     
     return (
         <Paper 
@@ -408,9 +329,10 @@ const ProjectSidebar = () => {
                         sx={{
                             color: '#333',
                             textDecoration: 'underline',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 0.5,
+                            display: 'block',
+                            maxWidth: '100%',
+                            overflowWrap: 'anywhere',
+                            wordBreak: 'break-word',
                             '&:hover': { color: '#c13f27' }
                         }}
                     >
@@ -421,11 +343,11 @@ const ProjectSidebar = () => {
             )}
             
             {/* Tags Section */}
-            {keywords.length > 0 && (
-                <Box sx={{ mb: 3 }}>
-                    <Typography variant="h6" sx={{ color: '#c13f27', fontWeight: 'bold', mb: 1 }}>
-                        Tags
-                    </Typography>
+            <Box sx={{ mb: 3 }}>
+                <Typography variant="h6" sx={{ color: '#c13f27', fontWeight: 'bold', mb: 1 }}>
+                    Tags
+                </Typography>
+                {keywords.length > 0 ? (
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
                         {keywords.map((keyword: string, idx: number) => (
                             <Chip
@@ -441,9 +363,13 @@ const ProjectSidebar = () => {
                             />
                         ))}
                     </Box>
-                    <Box sx={{ borderBottom: '1px solid #e0e0e0', mt: 2 }} />
-                </Box>
-            )}
+                ) : (
+                    <Typography variant="body2" sx={{ color: '#333' }}>
+                        No Tags
+                    </Typography>
+                )}
+                <Box sx={{ borderBottom: '1px solid #e0e0e0', mt: 2 }} />
+            </Box>
             
             {/* Similar Projects Section */}
             {similarProjects.length > 0 && (
@@ -483,7 +409,6 @@ const ProjectSidebar = () => {
 const ProjectShowLayout = () => {
     return (
         <Box sx={{ backgroundColor: '#FFF8E1', minHeight: '100vh', py: 3, px: 4 }}>
-            <ProjectBreadcrumb />
             <ProjectHeader />
             
             <Box sx={{ display: 'flex', gap: 4, mt: 3 }}>
@@ -498,7 +423,7 @@ const ProjectShowLayout = () => {
                 </Box>
                 
                 {/* Sidebar */}
-                <Box sx={{ flex: 1, minWidth: '300px', maxWidth: '400px' }}>
+                <Box sx={{ flex: 1, minWidth: 0, maxWidth: '400px' }}>
                     <ProjectSidebar />
                 </Box>
             </Box>
@@ -515,12 +440,40 @@ const ShowActions = () => (
 
 // Main ProjectShow component
 export const ProjectShow = () => {
+    const { record, isLoading, error } = useShowController();
+    const navigate = useNavigate();
+    const location = useLocation();
+
+    useEffect(() => {
+        if (!record?.id) return;
+        const route = `${location.pathname}${location.hash}`;
+        const match = route.match(/\/projects\/([^/?#]+)/);
+        const pathId = match ? decodeURIComponent(match[1]) : '';
+        const target = typeof record.url_id === 'string' && record.url_id ? record.url_id : record.id;
+        if (pathId && pathId !== target) {
+            navigate(`/projects/${target}/show`, { replace: true });
+        }
+    }, [record, location.pathname, navigate]);
+
+    if (isLoading) {
+        return <div>Loading...</div>;
+    }
+
+    if (error) {
+        return <div>Error loading record: {String(error)}</div>;
+    }
+
+    const projectName = record?.p_acronym || record?.p_title || 'Project';
+
     return (
-        <Show actions={<ShowActions />}>
-            <SimpleShowLayout>
-                <ProjectShowLayout />
-            </SimpleShowLayout>
-        </Show>
+        <Box>
+            <DetailPageHeader section="Projects" sectionPath="/projects" current={projectName} />
+            <Show actions={<ShowActions />}>
+                <SimpleShowLayout>
+                    <ProjectShowLayout />
+                </SimpleShowLayout>
+            </Show>
+        </Box>
     );
 };
 

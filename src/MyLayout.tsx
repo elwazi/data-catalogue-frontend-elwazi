@@ -8,7 +8,7 @@ import { GaPageViewTracker } from './GaPageViewTracker';
 const NoMenu = () => null;
 
 export const MyLayout = (props: LayoutProps) => (
-    <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', width: '100%' }}>
+    <Box className="app-shell" sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', width: '100%' }}>
         <GaPageViewTracker />
         <Layout {...props}
                 appBar={MyAppBar}

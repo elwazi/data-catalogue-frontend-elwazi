@@ -1,12 +1,31 @@
 import { Box, Typography, Breadcrumbs, Link } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 
-interface PageHeaderProps {
-    title: string;
+export interface BreadcrumbCrumb {
+    label: string;
+    to?: string;
 }
 
-export const PageHeader = ({ title }: PageHeaderProps) => {
+interface PageHeaderProps {
+    title: string;
+    /** Trail after Home. The last crumb is the current page. Defaults to the title. */
+    crumbs?: BreadcrumbCrumb[];
+    /** List pages show the title under the trail. Detail pages use their own heading. */
+    showTitle?: boolean;
+}
+
+const crumbLinkSx = {
+    color: '#c13f27',
+    textDecoration: 'none',
+    cursor: 'pointer',
+    '&:hover': {
+        textDecoration: 'underline',
+    },
+};
+
+export const PageHeader = ({ title, crumbs, showTitle = true }: PageHeaderProps) => {
     const navigate = useNavigate();
+    const trail = crumbs ?? [{ label: title }];
 
     return (
         <Box
@@ -19,44 +38,54 @@ export const PageHeader = ({ title }: PageHeaderProps) => {
                 boxSizing: 'border-box',
             }}
         >
-            {/* Breadcrumbs */}
-            <Breadcrumbs 
-                aria-label="breadcrumb" 
-                sx={{ mb: 2 }}
+            <Breadcrumbs
+                aria-label="breadcrumb"
+                sx={{ mb: showTitle ? 2 : 0 }}
             >
                 <Link
                     component="button"
                     variant="body2"
                     onClick={() => navigate('/')}
-                    sx={{
-                        color: '#c13f27',
-                        textDecoration: 'none',
-                        cursor: 'pointer',
-                        '&:hover': {
-                            textDecoration: 'underline'
-                        }
-                    }}
+                    sx={crumbLinkSx}
                 >
                     Home
                 </Link>
-                <Typography variant="body2" color="text.primary">
-                    {title}
-                </Typography>
+                {trail.map((crumb, index) => {
+                    const isCurrent = index === trail.length - 1;
+                    if (isCurrent || !crumb.to) {
+                        return (
+                            <Typography key={`${crumb.label}-${index}`} variant="body2" color="text.primary">
+                                {crumb.label}
+                            </Typography>
+                        );
+                    }
+                    return (
+                        <Link
+                            key={`${crumb.label}-${index}`}
+                            component="button"
+                            variant="body2"
+                            onClick={() => navigate(crumb.to!)}
+                            sx={crumbLinkSx}
+                        >
+                            {crumb.label}
+                        </Link>
+                    );
+                })}
             </Breadcrumbs>
 
-            {/* Page Title */}
-            <Typography
-                variant="h4"
-                sx={{
-                    color: '#c13f27',
-                    fontWeight: 'bold',
-                    mb: 0,
-                }}
-            >
-                {title}
-            </Typography>
+            {showTitle && (
+                <Typography
+                    variant="h4"
+                    sx={{
+                        color: '#c13f27',
+                        fontWeight: 'bold',
+                        mb: 0,
+                    }}
+                >
+                    {title}
+                </Typography>
+            )}
 
-            {/* Divider */}
             <Box
                 sx={{
                     width: '100%',
@@ -68,6 +97,26 @@ export const PageHeader = ({ title }: PageHeaderProps) => {
         </Box>
     );
 };
+
+/** Detail pages: Home / {section} / {current}, using the same header as list pages. */
+export const DetailPageHeader = ({
+    section,
+    sectionPath,
+    current,
+}: {
+    section: string;
+    sectionPath: string;
+    current: string;
+}) => (
+    <PageHeader
+        title={current}
+        showTitle={false}
+        crumbs={[
+            { label: section, to: sectionPath },
+            { label: current },
+        ]}
+    />
+);
 
 export default PageHeader;
 

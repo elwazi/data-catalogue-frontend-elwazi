@@ -127,16 +127,16 @@ const About: React.FC = () => {
                         <strong>Findable</strong> - through search and filter options
                       </li>
                       <li>
-                        <strong>Accessible</strong> - clickable connections on datasets connect
-                        researchers to dataset providers
+                        <strong>Accessible</strong> - coded to DUO (Data Use Ontology)
+                        conditions and restrictions
                       </li>
                       <li>
                         <strong>Interoperable</strong> - standardised and harmonised to the
                         eLwazi metadata model
                       </li>
                       <li>
-                        <strong>Reusable</strong> - coded to DUO (Data Use Ontology)
-                        conditions and restrictions
+                        <strong>Reusable</strong> - clickable connections on datasets connect
+                        researchers to dataset providers
                       </li>
                     </Typography>
                   </Box>

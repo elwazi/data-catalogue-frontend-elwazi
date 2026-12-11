@@ -95,6 +95,27 @@ const exporter = (data: any[]) => {
 
 const KNOWN_DOMAINS = ['Omics', 'Demographic & Health', 'Geospatial', 'Image/Video', 'Pathogen'];
 
+const DOMAIN_DETAILS: Record<string, { image: string; description: string }> = {
+    'Omics': {
+        image: 'omics.png',
+        description: 'Data derived from large-scale biological analyses that study molecules within cells, tissues, or organisms aiming to understand how they work together to influence health and disease. Examples include Genomics, Transcriptomics, Proteomics...',
+    },
+    'Demographic & Health': {
+        image: 'demographic-health.png',
+        description: 'Data and metadata that describes characteristics of a population of interest and their health status.',
+    },
+    'Geospatial': {
+        image: 'geospatial.png',
+        description: 'Environmental data such as land use, climate, or mobility, and air quality.',
+    },
+    'Image/Video': {
+        image: 'image-video.png',
+        description: 'Visual data captured through sensors, or imaging devices, represented as still images, moving sequences or tabulated metrics.',
+    },
+};
+
+const domainImageSrc = (file: string) => `${import.meta.env.BASE_URL}${file}`;
+
 /** Extract a single domain name from a filter value that may be a string or string[]. */
 const getActiveDomain = (domainFilter: unknown): string | undefined => {
     if (typeof domainFilter === 'string' && KNOWN_DOMAINS.includes(domainFilter)) {
@@ -137,33 +158,84 @@ const readFilterFromLocation = (): Record<string, any> | undefined => {
 const DatasetDomainBanner = () => {
     const { filterValues, total, isLoading } = useListContext();
     const domain = getActiveDomain(filterValues?.d_domain);
+    const details = domain ? DOMAIN_DETAILS[domain] : undefined;
 
     if (!domain) return null;
+
+    if (!details) {
+        return (
+            <Box
+                sx={{
+                    backgroundColor: '#FFF3E0',
+                    borderBottom: '1px solid rgba(0,0,0,0.05)',
+                    marginLeft: '16px',
+                    marginRight: '16px',
+                    marginTop: '16px',
+                    marginBottom: '8px',
+                    padding: '16px',
+                    borderRadius: '4px',
+                }}
+            >
+                <Typography variant="h5" sx={{ color: '#c13f27', fontWeight: 'bold', mb: 0.5 }}>
+                    {domain} Datasets
+                </Typography>
+                {!isLoading && typeof total === 'number' && (
+                    <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                        {total} {total === 1 ? 'dataset' : 'datasets'} available.
+                    </Typography>
+                )}
+            </Box>
+        );
+    }
+
+    const countLabel = typeof total === 'number'
+        ? `${total} ${total === 1 ? 'dataset' : 'datasets'}`
+        : null;
 
     return (
         <Box
             sx={{
+                display: 'flex',
+                flexDirection: { xs: 'column', sm: 'row' },
+                alignItems: 'stretch',
+                gap: 0,
                 backgroundColor: '#FFF3E0',
-                borderBottom: '1px solid rgba(0,0,0,0.05)',
+                borderBottom: '4px solid #fcc300',
                 marginLeft: '16px',
                 marginRight: '16px',
                 marginTop: '16px',
                 marginBottom: '8px',
-                padding: '16px',
                 borderRadius: '4px',
+                overflow: 'hidden',
             }}
         >
-            <Typography
-                variant="h5"
-                sx={{ color: '#c13f27', fontWeight: 'bold', mb: 0.5 }}
+            <Box
+                sx={{
+                    width: { xs: '100%', sm: 280 },
+                    height: 180,
+                    flexShrink: 0,
+                    backgroundColor: '#ffffff',
+                }}
             >
-                {domain} Datasets
-            </Typography>
-            {!isLoading && typeof total === 'number' && (
-                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                    {total} {total === 1 ? 'dataset' : 'datasets'} available.
+                <img
+                    src={domainImageSrc(details.image)}
+                    alt=""
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                />
+            </Box>
+            <Box sx={{ p: 2.5, flex: 1, minWidth: 0 }}>
+                <Typography variant="h5" sx={{ color: '#c13f27', fontWeight: 'bold', mb: 1 }}>
+                    {domain}
                 </Typography>
-            )}
+                <Typography variant="body1" sx={{ color: 'text.secondary', mb: 1.5 }}>
+                    {details.description}
+                </Typography>
+                {!isLoading && countLabel && (
+                    <Typography variant="body1" sx={{ color: '#333', fontWeight: 'bold' }}>
+                        Total: {countLabel}
+                    </Typography>
+                )}
+            </Box>
         </Box>
     );
 };
@@ -353,22 +425,27 @@ const selectColumnsButtonSx = {
     },
 };
 
-const ListActions = () => (
-    <>
-        <DatasetDomainBanner />
-        <TopToolbar>
-            <SelectColumnsButton
-                {...({
-                    variant: 'contained',
-                    size: 'medium',
-                    startIcon: <TuneIcon />,
-                    endIcon: <KeyboardArrowDownIcon />,
-                    sx: selectColumnsButtonSx,
-                } as object)}
-            />
-        </TopToolbar>
-    </>
-);
+const ListActions = () => {
+    const { filterValues } = useListContext();
+    const domain = getActiveDomain(filterValues?.d_domain);
+
+    return (
+        <>
+            <DatasetDomainBanner />
+            <TopToolbar sx={domain ? { mt: '32px' } : undefined}>
+                <SelectColumnsButton
+                    {...({
+                        variant: 'contained',
+                        size: 'medium',
+                        startIcon: <TuneIcon />,
+                        endIcon: <KeyboardArrowDownIcon />,
+                        sx: selectColumnsButtonSx,
+                    } as object)}
+                />
+            </TopToolbar>
+        </>
+    );
+};
 
 // Custom layout component that wraps the List and Charts
 const CustomListLayout = ({ children, ...props }: any) => {
@@ -565,8 +642,8 @@ const DacEmailButton = () => {
 };
 
 // Custom field component that wraps DacEmailButton with proper label
-export const AccessRequestField = () => <DacEmailButton />;
-AccessRequestField.defaultProps = { label: 'Access Pathway' };
+export const AccessRequestField = (_props: { label?: string; sortBy?: string }) => <DacEmailButton />;
+AccessRequestField.defaultProps = { label: 'Access Pathway', sortBy: 'access_priority' };
 
 // Custom component for project acronym with tooltip showing full title
 const ProjectAcronymWithTooltip = () => {
@@ -603,8 +680,8 @@ const ProjectAcronymWithTooltip = () => {
 };
 
 // Add proper label for the ProjectAcronymWithTooltip component
-const ProjectField = () => <ProjectAcronymWithTooltip />;
-ProjectField.defaultProps = { label: 'Project' };
+const ProjectField = (_props: { label?: string; sortBy?: string }) => <ProjectAcronymWithTooltip />;
+ProjectField.defaultProps = { label: 'Project', sortBy: 'p_acronym' };
 
 // Define props interface for DatasetList
 interface DatasetListProps {
@@ -629,7 +706,12 @@ export const DatasetList = (props: DatasetListProps) => {
         <Box sx={{ width: '100%' }} key={location.key}>
             <PageHeader title={pageTitle} />
         <List {...props}
-            sx={{ width: '100%' }}
+            sx={{
+                width: '100%',
+                '& .RaList-actions': {
+                    alignItems: 'flex-start',
+                },
+            }}
             bulkActionButtons={<CustomBulkActionButtons />}
             actions={<ListActions/>}
             aside={<FilterSidebar />}
@@ -650,13 +732,13 @@ export const DatasetList = (props: DatasetListProps) => {
                     />
                 ) : (
                         <DatagridConfigurable omit={['d_provenance']} rowClick="show">
-                        <ProjectField />
+                        <ProjectField sortBy="p_acronym" />
                         <TextField source="d_name"/>
                         <CommaField source="d_domain"/>
                         <TextField source="d_provenance"/>
                         <CommaField source="d_countries" />
                         <NumberField source="d_subjects"/>
-                        <AccessRequestField />
+                        <AccessRequestField sortBy="access_priority" />
                         <CommaField source="du_permission"/>
                     </DatagridConfigurable>
                 )

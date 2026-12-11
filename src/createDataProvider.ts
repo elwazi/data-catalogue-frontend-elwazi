@@ -2,6 +2,7 @@ import fakeDataProvider from "ra-data-fakerest";
 import {DataProvider, GetListParams, GetListResult, fetchUtils} from "react-admin";
 import {DC_API_DATA_PATH} from "./constants";
 import {matchesSampleSizeRanges} from "./sampleSizeRanges";
+import {assignDatasetIds, assignProjectIds} from "./datasetIds";
 const httpClient = fetchUtils.fetchJson;
 
 const apiUrl = DC_API_DATA_PATH;
@@ -77,6 +78,13 @@ const addCommaSeparatedFieldsHandling = (dataProvider: DataProvider): DataProvid
                 sampleSizeRanges = Array.isArray(raw) ? raw.map(String) : [String(raw)];
                 delete regularFilters.d_subjects;
             }
+
+            // Projects page: match acronym or title only, not description or other fields
+            let projectNameQuery: string | null = null;
+            if (typeof regularFilters.project_name === 'string') {
+                projectNameQuery = regularFilters.project_name.trim().toLowerCase();
+                delete regularFilters.project_name;
+            }
             
             // Get ALL data first (no pagination at this level)
             return dataProvider.getList(resource, {
@@ -111,6 +119,15 @@ const addCommaSeparatedFieldsHandling = (dataProvider: DataProvider): DataProvid
                     filteredData = filteredData.filter((record: DataRecord) =>
                         matchesSampleSizeRanges(record.d_subjects, sampleSizeRanges as string[])
                     );
+                }
+
+                if (projectNameQuery) {
+                    const nameQuery = projectNameQuery;
+                    filteredData = filteredData.filter((record: DataRecord) => {
+                        const acronym = String(record.p_acronym ?? '').toLowerCase();
+                        const title = String(record.p_title ?? '').toLowerCase();
+                        return acronym.includes(nameQuery) || title.includes(nameQuery);
+                    });
                 }
 
                 // Apply sorting client-side if requested
@@ -170,10 +187,21 @@ export const createDataProvider = async (): Promise<DataProvider> => {
         (record: DataRecord) => record.d_catalogue_ready === 'Yes'
     );
 
+    const projectIds = assignProjectIds(response.json.projects);
+    const projectIdByRecordId: Record<string, string> = {};
+    response.json.projects.forEach((record: DataRecord, i: number) => {
+        const key = record.record_id;
+        if (typeof key === 'string' && key.length > 0) {
+            projectIdByRecordId[key] = projectIds[i];
+        }
+    });
+
+    const datasetIds = assignDatasetIds(catalogReadyDatasets);
     const datasets = catalogReadyDatasets.map((record: DataRecord, i: number) => ({
-        id: i,
+        ...record,
+        id: datasetIds[i],
+        project_id: typeof record.record_id === 'string' ? projectIdByRecordId[record.record_id] : undefined,
         access_priority: computeAccessPriority(record),
-        ...record
     }));
 
     const datasetCounts = datasets.reduce((acc: Record<string, number>, record: DataRecord) => {
@@ -186,18 +214,36 @@ export const createDataProvider = async (): Promise<DataProvider> => {
 
     let data = {
         datasets,
-        projects: response.json.projects.map((record: DataRecord, i: number) => ({
-            id: record.record_id,
-            dataset_count: datasetCounts[record.record_id] || 0,
-            ...record,
-            p_keywords: record.p_keywords
-                .split(/[,;]/)
-                .map((i: string) => i.trim())
-                .map((i: string) => ({name: i}))
-        })),
+        projects: response.json.projects.map((record: DataRecord, i: number) => {
+            const acronym = typeof record.p_acronym === 'string' ? record.p_acronym.trim() : '';
+            const title = typeof record.p_title === 'string' ? record.p_title.trim() : '';
+            return {
+                dataset_count: datasetCounts[record.record_id] || 0,
+                ...record,
+                id: projectIds[i],
+                // Acronym order; projects with no acronym fall in by title
+                list_name: (acronym || title).toLowerCase(),
+                p_keywords: record.p_keywords
+                    .split(/[,;]/)
+                    .map((i: string) => i.trim())
+                    .map((i: string) => ({name: i}))
+            };
+        }),
     };
     
     // Create the base data provider and enhance it with comma-separated fields handling
     const baseDataProvider = fakeDataProvider(data, true);
-    return addCommaSeparatedFieldsHandling(baseDataProvider);
+    const provider = addCommaSeparatedFieldsHandling(baseDataProvider);
+    const getOne = provider.getOne.bind(provider);
+    provider.getOne = async (resource, params) => {
+        if (resource === 'projects' && typeof params.id === 'string') {
+            const slug = projectIdByRecordId[params.id];
+            if (slug && slug !== params.id) {
+                const result = await getOne(resource, { ...params, id: slug });
+                return { ...result, data: { ...result.data, id: params.id, url_id: slug } };
+            }
+        }
+        return getOne(resource, params);
+    };
+    return provider;
 };
